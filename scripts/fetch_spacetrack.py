@@ -7,7 +7,7 @@ load_dotenv()
 
 USERNAME = os.getenv("SPACETRACK_USERNAME")
 PASSWORD = os.getenv("SPACETRACK_PASSWORD")
-NORAD_ID = 45532  # Example: Starlink satellite
+NORAD_ID = "44927"  # Example: Starlink satellite
 
 if not USERNAME or not PASSWORD:
     raise ValueError(

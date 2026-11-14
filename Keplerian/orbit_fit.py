@@ -183,7 +183,7 @@ def run_case(df, t0, fit_h, val_h, harm=True, method="qr", fix_ndot=False):
                 err3=np.linalg.norm(err, axis=1), ts=ts, pos=pos, vel=vel, fm=fm)
 
 if __name__ == "__main__":
-    path = sys.argv[1] if len(sys.argv) > 1 else "/mnt/user-data/uploads/starlink_44714.json"
+    path = sys.argv[1] if len(sys.argv) > 1 else "../data/starlink/starlink_44714.json"
     df = load(path)
     # quiet arc after the January orbit-lowering manoeuvre (stable ~472 km)
     QUIET0, QUIET1 = pd.Timestamp("2026-02-01"), pd.Timestamp("2026-03-10")
@@ -254,4 +254,4 @@ if __name__ == "__main__":
         if str(fit_h).startswith('sgp4_') and fit_h != 'sgp4_48': continue
         hs = sorted(d); ax[1,1].semilogy(hs, [d[h][0] for h in hs], marker="o", label=(f"fit {fit_h} h" if isinstance(fit_h,int) else ("fit "+fit_h.replace("fix"," h, ndot=0") if "fix" in fit_h else "SGP4 baseline (last set)")), ls=("--" if not isinstance(fit_h,int) else "-"))
     ax[1,1].set(title="Rolling experiment: error vs prediction horizon", xlabel="hours after fit window", ylabel="km"); ax[1,1].legend(); ax[1,1].grid(alpha=.3)
-    plt.tight_layout(); plt.savefig("/mnt/user-data/outputs/orbit_fit_results.png", dpi=110)
+    plt.tight_layout(); plt.savefig("orbit_fit_results.png", dpi=110)
