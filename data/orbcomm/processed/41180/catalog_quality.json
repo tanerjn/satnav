@@ -1,0 +1,19 @@
+{
+  "source": "data/ORBCOMM_json/41180_2025-01-01_2026-01-01.json",
+  "norad_cat_id": 41180,
+  "total_records": 853,
+  "valid_records": 853,
+  "invalid_records": 0,
+  "invalid_examples": [],
+  "duplicate_epochs": 104,
+  "unique_epochs": 749,
+  "first_epoch_utc": "2025-01-01T02:48:54.313920+00:00",
+  "last_epoch_utc": "2025-12-31T15:34:01.889472+00:00",
+  "min_gap_hours": 2.4e-07,
+  "median_gap_hours": 9.866478240000001,
+  "max_gap_hours": 64.13852088,
+  "gap_count_over_24h": 43,
+  "reference_frame": "TEME",
+  "time_system": "UTC",
+  "note": "Later OMM/TLE sets are updated orbital estimates, not independent truth. Do not use future records as training inputs for historical forecasts."
+}

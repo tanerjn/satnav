@@ -1,0 +1,60 @@
+{
+  "norad_cat_id": 41183,
+  "catalog": "data/orbcomm/processed/41183/tle_catalog.csv",
+  "method": "SGP4 forward from available TLE versus later TLE estimate at exact target",
+  "reference_frame": "TEME",
+  "horizons": [
+    {
+      "horizon_hours": 6.0,
+      "samples": 355,
+      "position_rmse_m": 2401.267477237543,
+      "velocity_rmse_mps": 2.5603138862408605,
+      "no_reference": 409,
+      "propagation_error": 0
+    },
+    {
+      "horizon_hours": 12.0,
+      "samples": 349,
+      "position_rmse_m": 14610.136595734359,
+      "velocity_rmse_mps": 15.522495426119969,
+      "no_reference": 415,
+      "propagation_error": 0
+    },
+    {
+      "horizon_hours": 24.0,
+      "samples": 375,
+      "position_rmse_m": 3446.1186961493922,
+      "velocity_rmse_mps": 3.6485434923566316,
+      "no_reference": 389,
+      "propagation_error": 0
+    },
+    {
+      "horizon_hours": 48.0,
+      "samples": 395,
+      "position_rmse_m": 14621.277169025901,
+      "velocity_rmse_mps": 15.47035441889075,
+      "no_reference": 369,
+      "propagation_error": 0
+    },
+    {
+      "horizon_hours": 72.0,
+      "samples": 371,
+      "position_rmse_m": 29319.141706851184,
+      "velocity_rmse_mps": 31.104814160765844,
+      "no_reference": 393,
+      "propagation_error": 0
+    },
+    {
+      "horizon_hours": 168.0,
+      "samples": 367,
+      "position_rmse_m": 142305.7205395107,
+      "velocity_rmse_mps": 150.87861493082278,
+      "no_reference": 397,
+      "propagation_error": 0
+    }
+  ],
+  "reference_epoch_tolerance_hours": 3.0,
+  "forecast_origin_policy": "max(source orbital epoch, source creation UTC)",
+  "reference_policy": "closest reference orbital epoch within tolerance, created at or after exact target",
+  "caveat": "Reference states are SGP4-generated from later TLEs, not independent measured truth. Forecast origins may overlap; differences can reflect maneuvers and TLE fitting."
+}
