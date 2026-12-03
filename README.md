@@ -26,8 +26,8 @@ flowchart TD
 | --- | --- | --- |
 | **1 — Data and baselines** | Parse NASA OEM, run RK4 and SGP4, check epochs and coordinate frames | **Implemented; final data-quality and exact OEM frame-realization checks remain** |
 | **2 — Numerical learning** | Train direct and physics-residual ELMs; compare QR/SVD, ridge and conditioning | **Implemented; validation and repeated solver benchmarks recorded** |
-| **3 — Forecast evaluation** | Fair, same-epoch SGP4/RK4/ELM comparisons; multiple open-loop horizons | **Pending comprehensive evaluation** |
-| **4 — Reporting** | Consolidated plots, tables, limitations and reproducible report | **Pending** |
+| **3 — Forecast evaluation** | Fair, same-epoch SGP4/RK4/ELM comparisons; multiple open-loop horizons | **implemented, max prediction window for all tests 72h** |
+| **4 — Reporting** | Consolidated plots, tables, limitations and reproducible report | **implemented, final report in docs** |
 
 The detailed verification plan is in [`docs/PROJECT_PLAN.md`](docs/PROJECT_PLAN.md).
 
