@@ -1,0 +1,89 @@
+{
+  "source_commit": "82adce38f9653640c5d910245b6eed0f3501e071",
+  "training_start": "2026-11-09T12:00:00+00:00",
+  "forecast_origin": "2026-11-12T12:00:00+00:00",
+  "dt_seconds": 240.0,
+  "training_pairs": 1080,
+  "forecast_steps": 1080,
+  "hidden": 128,
+  "ridge": 0.0001,
+  "seed": 42,
+  "protocols": {
+    "ISS": "New 72h fit / 72h free-run plus separate one-step evaluation; fixed existing hyperparameters.",
+    "Starlink": "Existing 44714 v2 QR64 held-out endpoint forecasts; source CSVs retained."
+  },
+  "limitations": [
+    "NASA OEM is a single operational ephemeris product, not independent measured truth.",
+    "This ISS 72h training subset differs from the earlier 80%-refit model reporting 7.35m one-step RMSE.",
+    "Hyperparameters reused from existing work; this retrospective diagnostic is not a new untouched final test.",
+    "Residual ELM uses a two-body RK4 baseline, not SGP4; Starlink residual ELM corrects SGP4.",
+    "SGP4 omitted from new ISS comparison: no refreshed, publication-time-audited ISS TLE catalog is available for this window.",
+    "Separate axes and units: one-step errors in meters; multi-hour free-run errors in kilometers.",
+    "Starlink residual alpha is zero at all displayed horizons, so its residual ELM curve equals SGP4."
+  ],
+  "failures": {
+    "Direct ELM": null,
+    "Physics-residual ELM": null,
+    "Residual ELM SVD": null,
+    "Two-body RK4": null
+  },
+  "metrics": [
+    {
+      "model": "Direct ELM",
+      "evaluation": "free_running_72h",
+      "position_rmse_m": 1144482.2157263076,
+      "velocity_rmse_mps": 1291.1261041060602,
+      "samples": 1080,
+      "endpoint_error_m": 2612052.9038312044,
+      "complete_horizon": true
+    },
+    {
+      "model": "Direct ELM",
+      "evaluation": "one_step_240s_observed_inputs",
+      "position_rmse_m": 2324.744167445562,
+      "velocity_rmse_mps": 3.201385787814689,
+      "samples": 1080
+    },
+    {
+      "model": "Physics-residual ELM",
+      "evaluation": "free_running_72h",
+      "position_rmse_m": 1240233.9582037316,
+      "velocity_rmse_mps": 1401.2835738419756,
+      "samples": 1080,
+      "endpoint_error_m": 3543057.695208022,
+      "complete_horizon": true
+    },
+    {
+      "model": "Physics-residual ELM",
+      "evaluation": "one_step_240s_observed_inputs",
+      "position_rmse_m": 8.144089763382985,
+      "velocity_rmse_mps": 0.06741073639437013,
+      "samples": 1080
+    },
+    {
+      "model": "Residual ELM SVD",
+      "evaluation": "free_running_72h",
+      "position_rmse_m": 1240233.9581904863,
+      "velocity_rmse_mps": 1401.2835738269987,
+      "samples": 1080,
+      "endpoint_error_m": 3543057.695178705,
+      "complete_horizon": true
+    },
+    {
+      "model": "Two-body RK4",
+      "evaluation": "free_running_72h",
+      "position_rmse_m": 5986643.1131623015,
+      "velocity_rmse_mps": 6794.174270995341,
+      "samples": 1080,
+      "endpoint_error_m": 12390705.161543597,
+      "complete_horizon": true
+    },
+    {
+      "model": "Two-body RK4",
+      "evaluation": "one_step_240s_observed_inputs",
+      "position_rmse_m": 377.6313548469659,
+      "velocity_rmse_mps": 3.050035422298239,
+      "samples": 1080
+    }
+  ]
+}

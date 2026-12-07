@@ -1,0 +1,8 @@
+model,evaluation,position_rmse_m,velocity_rmse_mps,samples,endpoint_error_m,complete_horizon
+Direct ELM,free_running_72h,1144482.2157263076,1291.1261041060602,1080,2612052.9038312044,True
+Direct ELM,one_step_240s_observed_inputs,2324.744167445562,3.201385787814689,1080,,
+Physics-residual ELM,free_running_72h,1240233.9582037316,1401.2835738419756,1080,3543057.695208022,True
+Physics-residual ELM,one_step_240s_observed_inputs,8.144089763382985,0.06741073639437013,1080,,
+Residual ELM SVD,free_running_72h,1240233.9581904863,1401.2835738269987,1080,3543057.695178705,True
+Two-body RK4,free_running_72h,5986643.1131623015,6794.174270995341,1080,12390705.161543597,True
+Two-body RK4,one_step_240s_observed_inputs,377.6313548469659,3.050035422298239,1080,,
