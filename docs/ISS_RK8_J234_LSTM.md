@@ -1,0 +1,11 @@
+# ISS RK8-J234-LSTM
+
+[Open in Colab](https://colab.research.google.com/github/tanerjn/satnav/blob/main/notebooks/tensorflow/iss_rk8_j234_lstm.ipynb). Select Runtime > Change runtime type (CPU or GPU), then Run all. Use a fresh runtime to clone the latest repository. Requires existing data/iss/processed/nasa_iss_states.csv. See TENSORFLOW_COLAB_GUIDE.md for general setup.
+
+The notebook compares RK4 (30 s internal steps), DOP853 two-body, DOP853 J2, DOP853 J2/J3/J4 and stacked RTN residual LSTM on common 240-second OEM target epochs. DOP853 uses rtol=1e-11 and componentwise absolute tolerances in km and km/s. Zonal gravity uses a fixed EME2000 z-axis approximation, not a rigorous time-dependent Earth pole transformation. No drag or maneuvers are modeled explicitly.
+
+Features: six Cartesian states, radius, speed, radial velocity, energy, three angular momentum components, three eccentricity vector components, six historical RTN residual components. All inputs precede target epoch. Targets are RTN projections of Cartesian position and velocity differences, not rotating-frame velocity derivatives. Zero-preserving residual RMS scaling and feature normalization use training data only.
+
+Chronological 60/20/20 split by original state indices. All sequence lengths use common eligible epochs. Validation selects sequence length from 8, 24, 48; early stopping and learning-rate reduction use validation loss. Final test evaluated only for selected configuration. Historical observations may cross split boundaries because they are available at forecast origin. The evaluation is teacher-forced one-step agreement with OEM, not independent measurement validation or 72-hour open-loop forecasting.
+
+Outputs: results/tensorflow/iss/rk8_j234_lstm/validation.csv, history_*.csv, selected.keras, scaling.npz, test_metrics.csv, test_per_forecast.csv, position_rmse.png. Final notebook cell downloads ZIP. Repeated runs overwrite these outputs; archive each run separately. CPU propagation may take time; GPU accelerates LSTM where supported. Timings are not a complete hardware benchmark. The notebook includes an equatorial J2 sanity assertion, but has not been executed or fully force-model validated. No numerical improvement is claimed before running it.
