@@ -35,7 +35,22 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install dependencies
-        run: python -m pip install tensorflow-cpu==2.16.1 numpy==1.26.4 pandas==2.2.3 scipy==1.13.1 sgp4==2.23
+        run: python -m pip install tensorflow-cpu==2.16.1 keras==3.3.3 numpy==1.26.4 pandas==2.2.3 scipy==1.13.1 sgp4==2.23
+      - name: Verify TensorFlow training compatibility
+        run: |
+          python -m pip check
+          python - <<'PY'
+          import numpy as np
+          import tensorflow as tf
+          import keras
+          print('Versions:', tf.__version__, keras.__version__, np.__version__)
+          x=np.zeros((16,8,20),dtype=np.float32)
+          y=np.zeros((16,6),dtype=np.float32)
+          model=tf.keras.Sequential([tf.keras.Input(shape=(8,20)),tf.keras.layers.LSTM(32,return_sequences=True),tf.keras.layers.Dropout(.1),tf.keras.layers.LSTM(16),tf.keras.layers.Dense(32,activation='tanh'),tf.keras.layers.Dense(6)])
+          model.compile(optimizer=tf.keras.optimizers.Adam(1e-3,clipnorm=1.),loss='mse')
+          model.fit(x,y,validation_data=(x,y),epochs=2,batch_size=8,verbose=0,callbacks=[tf.keras.callbacks.EarlyStopping(patience=1,restore_best_weights=True)])
+          print('LSTM training smoke test passed')
+          PY
       - name: Run experiments
         run: |
           python - <<'PY'
