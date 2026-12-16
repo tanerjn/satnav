@@ -47,7 +47,7 @@ jobs:
           epochs=int(os.environ['EPOCHS'])
           if not 1 <= epochs <= 500:
               raise ValueError('epochs must be 1 to 500')
-          horizons=(1,6,12,24)
+          horizons=(240/3600,1,6,12,24)
           out=Path('starlink-results')
           out.mkdir(exist_ok=True)
           rows, skipped, cuts=prepare(Path('.'),norad,8,horizons)
@@ -66,6 +66,8 @@ jobs:
               for suffix in ('-LSTM','-LSTM-gated'):
                   p[base+suffix+' improvement (%)']=100*(1-p[base+suffix]/p[base])
           p['RK8-J234-LSTM vs SGP4 improvement (%)']=100*(1-p['RK8-J234-LSTM']/p['SGP4'])
+          p.index.name='horizon_hours'
+          p.insert(0,'horizon_seconds',p.index*3600)
           p.to_csv(out/'comparison.csv')
           print(p.to_string())
           with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
