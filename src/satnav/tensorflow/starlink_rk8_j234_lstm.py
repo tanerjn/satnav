@@ -13,7 +13,7 @@ def state(s,t):
     if err: raise ValueError(f'SGP4 error {err}')
     return np.r_[r,v]
 
-def prepare(root,norad=44714,sequence=8,horizons=(1,6,12,24,48,72)):
+def prepare(root,norad=44714,sequence=8,horizons=(1,6,12,24)):
     root=Path(root)
     d=pd.read_csv(root/f'data/starlink/processed/{norad}/tle_catalog.csv',dtype={'gp_id':str})
     for k in ('epoch','creation'):
