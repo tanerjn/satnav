@@ -47,7 +47,7 @@ jobs:
           epochs=int(os.environ['EPOCHS'])
           if not 1 <= epochs <= 500:
               raise ValueError('epochs must be 1 to 500')
-          horizons=(1,6,12,24,48,72)
+          horizons=(1,6,12,24)
           out=Path('starlink-results')
           out.mkdir(exist_ok=True)
           rows, skipped, cuts=prepare(Path('.'),norad,8,horizons)
