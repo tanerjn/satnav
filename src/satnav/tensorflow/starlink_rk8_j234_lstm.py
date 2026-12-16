@@ -13,7 +13,7 @@ def state(s,t):
     if err: raise ValueError(f'SGP4 error {err}')
     return np.r_[r,v]
 
-def prepare(root,norad=44714,sequence=8,horizons=(1,6,12,24)):
+def prepare(root,norad=44714,sequence=8,horizons=(240/3600,1,6,12,24)):
     root=Path(root)
     d=pd.read_csv(root/f'data/starlink/processed/{norad}/tle_catalog.csv',dtype={'gp_id':str})
     for k in ('epoch','creation'):
@@ -23,6 +23,26 @@ def prepare(root,norad=44714,sequence=8,horizons=(1,6,12,24)):
     c=pd.read_csv(root/f'results/starlink/{norad}/phase1_corrected/sgp4_per_forecast.csv',dtype={'source_gp_id':str,'reference_gp_id':str})
     for k in ('origin','target','source_epoch','reference_epoch'):
         c[k]=pd.to_datetime(c[k+'_utc'],utc=True,format='mixed')
+    # Generate exact four-minute targets from the existing forecast origins.
+    # Use the same three-hour reference epoch tolerance as Phase 1.
+    short=240/3600
+    if any(np.isclose(h,short) for h in horizons):
+        extra=[]
+        for origin,g in c.groupby('origin'):
+            target=origin+pd.Timedelta(seconds=240)
+            available=d[(d.creation<=origin)&(d.epoch<=origin)]
+            if available.empty: continue
+            source=available.sort_values(['epoch','creation']).iloc[-1]
+            candidates=d[(d.creation>=target)&(d.creation>origin)].copy()
+            candidates['offset']=(candidates.epoch-target).abs()
+            candidates=candidates[candidates.offset<=pd.Timedelta(hours=3)]
+            if candidates.empty: continue
+            ref=candidates.sort_values(['offset','creation']).iloc[0]
+            extra.append(dict(origin=origin,target=target,horizon_hours=short,
+                source_gp_id=source.gp_id,source_epoch=source.epoch,
+                reference_gp_id=ref.gp_id,reference_epoch=ref.epoch))
+        c=c[~np.isclose(c.horizon_hours,short)]
+        if extra: c=pd.concat([c,pd.DataFrame(extra)],ignore_index=True)
     origins=sorted(c.origin.unique())
     cut1,cut2=origins[int(.6*len(origins))],origins[int(.8*len(origins))]
     configs={'RK4':('RK4',()),'RK8':('DOP853',()),'RK8-J2':('DOP853',(2,)),'RK8-J234':('DOP853',(2,3,4))}
