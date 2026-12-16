@@ -1,0 +1,82 @@
+name: Starlink hybrid LSTM experiments
+on:
+  workflow_dispatch:
+    inputs:
+      norad:
+        description: Satellite NORAD ID
+        default: '44714'
+        required: true
+        type: choice
+        options: ['44714', '45532', '45695', '45755', '46563']
+      epochs:
+        description: Maximum training epochs
+        default: '100'
+        type: string
+  push:
+    paths:
+      - '.github/workflows/starlink-lstm.yml'
+permissions:
+  contents: read
+jobs:
+  experiment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      NORAD: ${{ inputs.norad || '44714' }}
+      EPOCHS: ${{ inputs.epochs || '100' }}
+      PYTHONPATH: src
+      TF_NUM_INTRAOP_THREADS: '2'
+      TF_NUM_INTEROP_THREADS: '2'
+      OMP_NUM_THREADS: '2'
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: python -m pip install tensorflow-cpu==2.16.1 numpy==1.26.4 pandas==2.2.3 scipy==1.13.1 sgp4==2.23
+      - name: Run experiments
+        run: |
+          python - <<'PY'
+          import os, json
+          from pathlib import Path
+          import pandas as pd
+          from satnav.tensorflow.starlink_rk8_j234_lstm import prepare, run
+          norad=int(os.environ['NORAD'])
+          epochs=int(os.environ['EPOCHS'])
+          if not 1 <= epochs <= 500:
+              raise ValueError('epochs must be 1 to 500')
+          horizons=(1,6,12,24,48,72)
+          out=Path('starlink-results')
+          out.mkdir(exist_ok=True)
+          rows, skipped, cuts=prepare(Path('.'),norad,8,horizons)
+          pd.DataFrame(skipped).to_csv(out/'propagation_failures.csv',index=False)
+          (out/'config.json').write_text(json.dumps(dict(norad=norad,epochs=epochs,horizons=horizons,sequence=8,units=32,seed=42,cutoffs=cuts,commit=os.environ['GITHUB_SHA']),indent=2))
+          if not rows:
+              raise RuntimeError('No eligible forecasts')
+          counts=pd.DataFrame(rows).groupby(['horizon','split']).size().unstack(fill_value=0)
+          counts.to_csv(out/'sample_counts.csv')
+          print(counts)
+          df=run(rows,out,units=32,epochs=epochs,seed=42)
+          if df.empty:
+              raise RuntimeError('No horizon has sufficient samples')
+          p=df.pivot(index='horizon',columns='method',values='position_rmse_m').reindex(horizons)
+          for base in ('SGP4','RK8-J234'):
+              for suffix in ('-LSTM','-LSTM-gated'):
+                  p[base+suffix+' improvement (%)']=100*(1-p[base+suffix]/p[base])
+          p['RK8-J234-LSTM vs SGP4 improvement (%)']=100*(1-p['RK8-J234-LSTM']/p['SGP4'])
+          p.to_csv(out/'comparison.csv')
+          print(p.to_string())
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              f.write(f'## Starlink {norad}: position RMSE (m) and improvements (%)\n\n')
+              f.write('Later TLE reference agreement, not independent truth. NaN means unavailable.\n\n')
+              f.write('\`\`\`text\n'+p.to_string()+'\n\`\`\`\n')
+          PY
+      - name: Upload experiment results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: starlink-${{ env.NORAD }}-lstm-results
+          path: starlink-results/
+          if-no-files-found: warn
