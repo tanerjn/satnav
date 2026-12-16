@@ -19,10 +19,14 @@ permissions:
   contents: read
 jobs:
   experiment:
+    strategy:
+      fail-fast: false
+      matrix:
+        norad: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.norad) || '["45532","45695","45755","46563"]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      NORAD: ${{ inputs.norad || '44714' }}
+      NORAD: ${{ matrix.norad }}
       EPOCHS: ${{ inputs.epochs || '100' }}
       PYTHONPATH: src
       TF_NUM_INTRAOP_THREADS: '2'
