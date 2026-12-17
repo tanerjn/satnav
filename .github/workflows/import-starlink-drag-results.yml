@@ -1,0 +1,40 @@
+name: Import completed Starlink drag artifacts
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/import-starlink-drag-results.yml'
+permissions:
+  contents: write
+  actions: read
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 49981537982
+          github-token: ${{ github.token }}
+          pattern: starlink-mix-*-drag-lstm-results
+          path: downloaded
+      - name: Verify and import original result files
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import shutil, csv, math
+          for n in ('44714','45532','45695','45755','46563'):
+              src=Path('downloaded')/f'starlink-mix-{n}-drag-lstm-results'/'results'/'starlink_mix_drag'/n
+              assert src.is_dir(), src
+              assert len(list(src.rglob('test_metrics.csv')))==1
+              with (src/'test_metrics.csv').open() as f:
+                  metrics=list(csv.DictReader(f))
+              assert len(metrics)==65
+              dst=Path('results/starlink_mix')/n/'drag'
+              shutil.copytree(src,dst,dirs_exist_ok=True)
+              print(n, sum(p.is_file() for p in dst.rglob('*')))
+          PY
+          git add -f results/starlink_mix/*/drag/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --cached --quiet; then echo "Already imported"; else git commit -m "Import verified Starlink drag experiment artifacts"; git push origin HEAD:main; fi
