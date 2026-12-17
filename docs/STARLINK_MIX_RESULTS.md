@@ -1,5 +1,24 @@
 # Starlink mixed dataset: verified orbit prediction results
 
+## Orbit prediction development roadmap
+
+```mermaid
+flowchart TD
+    A[RK4] --> B[RK8]
+    B --> C[RK8-J2]
+    C --> D[RK8-J23]
+    D --> E[RK8-J234]
+    E --> F[RK8-J234-Drag — Proposed]
+    F --> G[RK8-J234-Drag-LSTM — Proposed]
+    classDef completed fill:#dcfce7,stroke:#16a34a,color:#14532d;
+    classDef proposed fill:#f1f5f9,stroke:#64748b,stroke-dasharray:5 5,color:#334155;
+    class A,B,C,D,E completed;
+    class F,G proposed;
+```
+
+The green stages have been evaluated. The dashed stages are proposed extensions incorporating atmospheric drag before residual LSTM learning. The existing RK8-J234-LSTM results are reported below.
+
+
 [GitHub Actions run 49972100782](https://github.com/tanerjn/satnav/actions/runs/49972100782). All five satellites completed all five horizons. Prior verification found all 500 summary RMSE values matched execution logs within 0.0000005 m or m/s. This is not independent recomputation from individual forecast errors.
 
 Dataset: 2,753 TLE records, January–June 2026; 60/20/20 chronological split, sequence 8, maximum 100 epochs, seed 42. Later TLEs serve as proxy reference states.
