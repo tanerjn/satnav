@@ -13,7 +13,25 @@ def state(s,t):
     if err: raise ValueError(f'SGP4 error {err}')
     return np.r_[r,v]
 
-def prepare(root,norad=44714,sequence=8,horizons=(240/3600,1,6,12,24), mixed=False):
+def propagate_drag(x, dt, cd_area_mass=0.02):
+    """Nominal exponential atmosphere; km, km/s internally, SI drag coefficient."""
+    from scipy.integrate import solve_ivp
+    from .iss_rk8_j234_lstm import acceleration, RE
+    omega=np.array([0.,0.,7.292115e-5])
+    def rhs(t,s):
+        r,v=s[:3],s[3:]
+        altitude=np.linalg.norm(r)-RE
+        rho=2e-13*np.exp(np.clip(-(altitude-550.)/60.,-50.,50.))
+        relative=v-np.cross(omega,r)
+        drag=-500.*rho*cd_area_mass*np.linalg.norm(relative)*relative
+        return np.r_[v,acceleration(r,(2,3,4))+drag]
+    sol=solve_ivp(rhs,(0,dt),x,method='DOP853',rtol=1e-11,
+                  atol=np.array([1e-9]*3+[1e-12]*3),t_eval=[dt])
+    if not sol.success or not np.isfinite(sol.y).all():
+        raise RuntimeError('Drag propagation failed: '+sol.message)
+    return sol.y[:,-1],sol.nfev
+
+def prepare(root,norad=44714,sequence=8,horizons=(240/3600,1,6,12,24), mixed=False, drag=False):
     root=Path(root)
     if mixed:
         import json
@@ -109,6 +127,10 @@ def prepare(root,norad=44714,sequence=8,horizons=(240/3600,1,6,12,24), mixed=Fal
                 start=time.perf_counter()
                 base[name],counts[name]=propagate(x0,dt=r.horizon_hours*3600,method=method,degrees=degrees)
                 times[name]=time.perf_counter()-start
+            if drag:
+                start=time.perf_counter()
+                base['RK8-J234-Drag'],counts['RK8-J234-Drag']=propagate_drag(x0,r.horizon_hours*3600)
+                times['RK8-J234-Drag']=time.perf_counter()-start
             rows.append(dict(origin=r.origin,target=r.target,available=ref.creation,source=r.source_gp_id,
                 reference=r.reference_gp_id,horizon=r.horizon_hours,split=split,features=np.array(features),
                 truth=truth,base=base,times=times,counts=counts))
@@ -131,7 +153,7 @@ def run(rows,out,units=32,epochs=100,seed=42):
         X=((X-mean)/sd).astype('float32')
         predictions={k:np.stack([r['base'][k] for r in g])[te] for k in g[0]['base']}
         timings={}; gates={}
-        for name in ('RK8-J234','SGP4'):
+        for name in ('RK8-J234','SGP4') + (('RK8-J234-Drag',) if 'RK8-J234-Drag' in g[0]['base'] else ()):
             b=np.stack([r['base'][name] for r in g])
             q=np.stack([rtn(x) for x in b])
             y=np.stack([rotate(a-z,m) for a,z,m in zip(truth,b,q)])
