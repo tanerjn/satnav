@@ -1,0 +1,182 @@
+name: ORBCOMM 2025 incremental gravity and LSTM
+on:
+  workflow_dispatch:
+    inputs:
+      norad:
+        description: Satellite NORAD ID
+        default: 'all'
+        required: true
+        type: choice
+        options: ['all', '41179', '41180', '41181', '41182', '41183']
+      epochs:
+        description: Maximum training epochs
+        default: '100'
+        type: string
+  push:
+    paths:
+      - '.github/workflows/orbcomm-mix-lstm.yml'
+      - 'data/orbcomm/processed/**/tle_catalog.csv'
+permissions:
+  contents: write
+jobs:
+  experiment:
+    strategy:
+      fail-fast: false
+      matrix:
+        norad: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.norad != 'all' && format('["{0}"]', inputs.norad) || '["41179","41180","41181","41182","41183"]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      NORAD: ${{ matrix.norad }}
+      EPOCHS: ${{ inputs.epochs || '100' }}
+      PYTHONPATH: src
+      TF_NUM_INTRAOP_THREADS: '2'
+      TF_NUM_INTEROP_THREADS: '2'
+      OMP_NUM_THREADS: '2'
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: python -m pip install tensorflow-cpu==2.16.1 keras==3.3.3 numpy==1.26.4 pandas==2.2.3 scipy==1.13.1 sgp4==2.23
+      - name: Verify TensorFlow training compatibility
+        run: |
+          python -m pip check
+          python - <<'PY'
+          import numpy as np
+          import tensorflow as tf
+          import keras
+          print('Versions:', tf.__version__, keras.__version__, np.__version__)
+          x=np.zeros((16,8,20),dtype=np.float32)
+          y=np.zeros((16,6),dtype=np.float32)
+          model=tf.keras.Sequential([tf.keras.Input(shape=(8,20)),tf.keras.layers.LSTM(32,return_sequences=True),tf.keras.layers.Dropout(.1),tf.keras.layers.LSTM(16),tf.keras.layers.Dense(32,activation='tanh'),tf.keras.layers.Dense(6)])
+          model.compile(optimizer=tf.keras.optimizers.Adam(1e-3,clipnorm=1.),loss='mse')
+          model.fit(x,y,validation_data=(x,y),epochs=2,batch_size=8,verbose=0,callbacks=[tf.keras.callbacks.EarlyStopping(patience=1,restore_best_weights=True)])
+          print('LSTM training smoke test passed')
+          PY
+      - name: Run experiments
+        run: |
+          python - <<'PY'
+          import os, json
+          from pathlib import Path
+          import pandas as pd
+          from satnav.tensorflow.starlink_rk8_j234_lstm import prepare, run
+          norad=int(os.environ['NORAD'])
+          epochs=int(os.environ['EPOCHS'])
+          if not 1 <= epochs <= 500:
+              raise ValueError('epochs must be 1 to 500')
+          horizons=(240/3600,1,6,12,24)
+          out=Path(f'results/orbcomm_mix/{norad}')
+          out.mkdir(parents=True, exist_ok=True)
+          print(f'Output directory ready: {out.resolve()}')
+          rows, skipped, cuts=prepare(Path('.'),norad,8,horizons,mixed=True,constellation='orbcomm')
+          pd.DataFrame(skipped).to_csv(out/'propagation_failures.csv',index=False)
+          (out/'config.json').write_text(json.dumps(dict(dataset='2025 ORBCOMM processed TLE catalogs',norad=norad,epochs=epochs,horizons=horizons,sequence=8,units=32,seed=42,cutoffs=cuts,commit=os.environ['GITHUB_SHA']),indent=2))
+          if not rows:
+              raise RuntimeError('No eligible forecasts')
+          counts=pd.DataFrame(rows).groupby(['horizon','split']).size().unstack(fill_value=0)
+          counts.to_csv(out/'sample_counts.csv')
+          print(counts)
+          df=run(rows,out,units=32,epochs=epochs,seed=42)
+          if df.empty:
+              raise RuntimeError('No horizon has sufficient samples')
+          v=df.pivot(index='horizon',columns='method',values='velocity_rmse_mps').reindex(horizons)
+          v.to_csv(out/'velocity_comparison.csv')
+          print('Velocity RMSE (m/s)')
+          print(v.to_string())
+          p=df.pivot(index='horizon',columns='method',values='position_rmse_m').reindex(horizons)
+          for base in ('SGP4','RK8-J234'):
+              for suffix in ('-LSTM','-LSTM-gated'):
+                  p[base+suffix+' improvement (%)']=100*(1-p[base+suffix]/p[base])
+          p['RK8-J234-LSTM vs SGP4 improvement (%)']=100*(1-p['RK8-J234-LSTM']/p['SGP4'])
+          for prev,nxt in [('RK4','RK8'),('RK8','RK8-J2'),('RK8-J2','RK8-J23'),('RK8-J23','RK8-J234')]:
+              p[nxt+' vs '+prev+' improvement (%)']=100*(1-p[nxt]/p[prev])
+          p.index.name='horizon_hours'
+          p.insert(0,'horizon_seconds',p.index*3600)
+          p.to_csv(out/'comparison.csv')
+          print(p.to_string())
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              f.write(f'## ORBCOMM {norad}: position RMSE (m) and improvements (%)\n\n')
+              f.write('Later TLE reference agreement, not independent truth. NaN means unavailable.\n\n')
+              f.write('```text\n'+p.to_string()+'\n```\n')
+          if len(df)!=10*len(horizons):
+              raise RuntimeError('Expected ten methods per horizon')
+          if df.horizon.nunique()!=len(horizons):
+              raise RuntimeError('Not all requested horizons completed; see insufficient_samples.csv')
+          PY
+      - name: Upload experiment results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: orbcomm-mix-${{ env.NORAD }}-lstm-results
+          path: |
+            results/orbcomm_mix/${{ env.NORAD }}/
+            data/orbcomm/processed_mix/${{ env.NORAD }}/
+          if-no-files-found: warn
+
+  publish:
+    needs: experiment
+    runs-on: ubuntu-latest
+    if: ${{ success() && (github.event_name == 'push' || inputs.norad == 'all') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: orbcomm-mix-*-lstm-results
+          path: downloaded
+      - name: Verify, summarize and publish
+        run: |
+          python -m pip install pandas==2.2.3 numpy==1.26.4
+          python - <<'PY'
+          import os, shutil
+          from pathlib import Path
+          import pandas as pd
+          import numpy as np
+          ids=['41179','41180','41181','41182','41183']
+          all_metrics=[]
+          for n in ids:
+              src=Path('downloaded')/f'orbcomm-mix-{n}-lstm-results'
+              for folder in [f'results/orbcomm_mix/{n}',f'data/orbcomm/processed_mix/{n}']:
+                  assert (src/folder).is_dir(), folder
+                  shutil.copytree(src/folder,folder,dirs_exist_ok=True)
+              out=Path(f'results/orbcomm_mix/{n}')
+              m=pd.read_csv(out/'test_metrics.csv')
+              e=pd.read_csv(out/'test_per_forecast.csv')
+              assert len(m)==50 and m.horizon.nunique()==5 and m.method.nunique()==10
+              for (h,method),g in e.groupby(['horizon','method']):
+                  row=m[(m.horizon==h)&(m.method==method)].iloc[0]
+                  assert len(g)==row.test
+                  for col,err in [('position_rmse_m','position_error_m'),('velocity_rmse_mps','velocity_error_mps')]:
+                      np.testing.assert_allclose(row[col],np.sqrt(np.mean(g[err]**2)),rtol=1e-10,atol=1e-8)
+              for h,g in e.groupby('horizon'):
+                  cases=[set(zip(z.origin,z.target,z.source,z.reference)) for _,z in g.groupby('method')]
+                  assert len(cases)==10 and all(x==cases[0] for x in cases)
+              all_metrics.append(m.assign(norad=n))
+          d=pd.concat(all_metrics)
+          methods=['RK4','RK8','RK8-J2','RK8-J23','RK8-J234','RK8-J234-LSTM','RK8-J234-LSTM-gated','SGP4','SGP4-LSTM','SGP4-LSTM-gated']
+          lines=['# ORBCOMM 2025 incremental gravity and LSTM results','',f"Workflow run: https://github.com/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}",'','Five satellites, chronological 60/20/20 split, eight observations, exact horizons, later-published TLE reference. No explicit numerical drag. SGP4 retains native drag. All 500 RMSE values independently recomputed from per-forecast errors; common test cases checked. Later TLE agreement is not independent truth.','']
+          def table(headers,rows):
+              return ['| '+' | '.join(headers)+' |','| '+' | '.join(['---']*len(headers))+' |']+['| '+' | '.join(map(str,r))+' |' for r in rows]+['']
+          for n,g in d.groupby('norad'):
+              lines+=['## NORAD '+n,'']
+              for col,unit,scale in [('position_rmse_m','km',1000),('velocity_rmse_mps','m/s',1)]:
+                  p=g.pivot(index='horizon',columns='method',values=col)[methods]/scale
+                  lines+=['### RMSE ('+unit+')','']+table(['Horizon (h)']+methods,[[f'{h:g}']+[f'{v:.6f}' for v in row] for h,row in p.iterrows()])
+          lines+=['## Mean incremental improvement (%)','Positive means lower RMSE. Equal satellite weights.','']
+          for col in ['position_rmse_m','velocity_rmse_mps']:
+              p=d.pivot(index=['norad','horizon'],columns='method',values=col)
+              pairs=list(zip(methods[:5],methods[1:6]))+[('SGP4','RK8-J234-LSTM'),('SGP4','SGP4-LSTM'),('RK8-J234','RK8-J234-LSTM-gated')]
+              a=pd.DataFrame({b+' vs '+a:100*(1-p[b]/p[a]) for a,b in pairs})
+              lines += ['### '+col,'']+table(['Horizon (h)']+list(a.columns),[[f'{h:g}']+[f'{v:.3f}' for v in row] for h,row in a.groupby('horizon').mean().iterrows()])
+              q=a.groupby('horizon').mean().iloc[-1]
+              lines += [f"At 24 h, residual LSTM changes RMSE relative to J234 by a reduction of {q['RK8-J234-LSTM vs RK8-J234']:.3f}% and relative to SGP4 by {q['RK8-J234-LSTM vs SGP4']:.3f}%. Negative reductions indicate deterioration.",'']
+          Path('docs/ORBCOMM_MIX_RESULTS.md').write_text('\n'.join(lines)+'\n')
+          PY
+          git add -f results/orbcomm_mix data/orbcomm/processed_mix docs/ORBCOMM_MIX_RESULTS.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --cached --quiet; then echo "No changes"; else git commit -m "Publish verified ORBCOMM 2025 gravity and LSTM results"; git push origin HEAD:main; fi
