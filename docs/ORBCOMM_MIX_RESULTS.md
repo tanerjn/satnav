@@ -1,6 +1,6 @@
 # ORBCOMM 2025 incremental gravity and LSTM results
 
-Workflow run: https://github.com/tanerjn/satnav/actions/runs/49998044763
+Workflow run: https://github.com/tanerjn/satnav/actions/runs/50055682570
 
 Five satellites, chronological 60/20/20 split, eight observations, exact horizons, later-published TLE reference. No explicit numerical drag. SGP4 retains native drag. All 500 RMSE values independently recomputed from per-forecast errors; common test cases checked. Later TLE agreement is not independent truth.
 
@@ -111,7 +111,7 @@ Five satellites, chronological 60/20/20 split, eight observations, exact horizon
 | 0.0666667 | 2.536902 | 2.536904 | 0.274678 | 0.274809 | 0.275273 | 0.275003 | 0.275273 | 0.275223 | 0.275171 | 0.275223 |
 | 1 | 33.792359 | 33.792712 | 0.252537 | 0.258135 | 0.281512 | 0.281261 | 0.281261 | 0.255468 | 0.253969 | 0.255468 |
 | 6 | 178.262958 | 178.266216 | 0.368249 | 0.500248 | 0.686133 | 0.518035 | 0.518035 | 0.373009 | 0.374520 | 0.363808 |
-| 12 | 336.519945 | 336.528522 | 0.578410 | 0.909477 | 1.353632 | 1.186337 | 1.186337 | 0.531720 | 0.495198 | 0.495198 |
+| 12 | 336.519945 | 336.528522 | 0.578410 | 0.909477 | 1.353632 | 1.186338 | 1.186338 | 0.531720 | 0.495198 | 0.495198 |
 | 24 | 679.609547 | 679.633423 | 0.935419 | 1.540934 | 2.431459 | 1.519136 | 1.519136 | 0.738395 | 0.717468 | 0.705966 |
 
 ## Mean incremental improvement (%)
