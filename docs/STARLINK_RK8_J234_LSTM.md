@@ -11,3 +11,20 @@ Separate horizon-specific stacked LSTMs (32/16 units, dropout 0.1, dense 32, six
 Outputs under results/tensorflow/starlink/<NORAD>/rk8_j234_lstm include config.json, propagation_failures.csv, insufficient_samples.csv, validation.csv, test_metrics.csv, test_per_forecast.csv, model/scaling/history files and plot. Timings exclude historical feature generation and initial state construction; not complete onboard latency. SGP4 force evaluations not applicable (recorded as zero). Repeated runs overwrite outputs. Numerical propagation can be slow for long horizons. This implementation has not been executed end-to-end; no performance claims yet.
 
 The 240-second horizon is generated at existing forecast origins using the latest available source TLE and a later-published reference TLE within three hours of the exact target epoch. The reference is propagated to the target, not an observed four-minute state. Origins without eligible references are skipped. This differs from the ISS OEM experiment.
+
+
+## Six-month atmospheric drag experiment (completed)
+
+[Run 49981537982](https://github.com/tanerjn/satnav/actions/runs/49981537982) completed all five satellites (44714, 45532, 45695, 45755, 46563), five horizons and 13 methods. This extends the earlier no-drag experiment with RK8-J234-Drag, RK8-J234-Drag-LSTM and its gated variant. The nominal co-rotating exponential atmosphere uses density 2e-13 kg/m³ at 550 km, scale height 60 km and Cd A/m = 0.02 m²/kg; these are not calibrated spacecraft parameters.
+
+Mean percentage RMSE reductions (equal satellite weights, positive is better), recalculated from the run logs:
+
+| Horizon | Drag vs J234 position | Drag vs J234 velocity | Drag-LSTM vs no-drag LSTM position | Drag-LSTM vs no-drag LSTM velocity |
+|---|---:|---:|---:|---:|
+| 240 s | 0.000% | -0.001% | 0.000% | -0.001% |
+| 1 h | 0.063% | 0.072% | 0.792% | 0.764% |
+| 6 h | 2.755% | 2.764% | 0.918% | 0.893% |
+| 12 h | 6.865% | 6.869% | 1.418% | 1.402% |
+| 24 h | 13.470% | 13.458% | 4.930% | 5.033% |
+
+At 24 h, drag improves both metrics for all five satellites; drag-LSTM also improves on no-drag LSTM for all five. The combined drag-LSTM reduces mean position/velocity RMSE relative to J234 by 16.01% / 16.07%. Drag-LSTM beats SGP4 at 24 h for 45532 and 45695, but not the other three. LSTM does not reliably improve the drag baseline: for 44714 at 12 h, position RMSE rises from 6.896 km (drag) to 15.935 km (drag-LSTM). Retain drag, investigate calibrated coefficients and improve residual learning. Later TLEs are proxy references, not independent truth. See [original mixed results](STARLINK_MIX_RESULTS.md) and the linked run artifacts.
