@@ -1,0 +1,20 @@
+{
+  "dataset": "starlink_mix.json",
+  "norad": 45755,
+  "epochs": 100,
+  "horizons": [
+    0.06666666666666667,
+    1,
+    6,
+    12,
+    24
+  ],
+  "sequence": 8,
+  "units": 32,
+  "seed": 42,
+  "cutoffs": [
+    "2026-04-08 10:27:10+00:00",
+    "2026-05-16 17:43:08+00:00"
+  ],
+  "commit": "0a497908a29b4f3bcad5c5c9590e7f9f988fe6f3"
+}
