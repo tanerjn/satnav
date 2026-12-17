@@ -1,0 +1,20 @@
+{
+  "dataset": "2025 ORBCOMM processed TLE catalogs",
+  "norad": 41180,
+  "epochs": 100,
+  "horizons": [
+    0.06666666666666667,
+    1,
+    6,
+    12,
+    24
+  ],
+  "sequence": 8,
+  "units": 32,
+  "seed": 42,
+  "cutoffs": [
+    "2025-08-09 17:24:41+00:00",
+    "2025-10-23 18:40:45+00:00"
+  ],
+  "commit": "f2ae082a3a0a6172ccaf18cb86282c4cf5822770"
+}
