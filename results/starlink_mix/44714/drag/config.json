@@ -1,0 +1,26 @@
+{
+  "dataset": "starlink_mix.json",
+  "norad": 44714,
+  "epochs": 100,
+  "horizons": [
+    0.06666666666666667,
+    1,
+    6,
+    12,
+    24
+  ],
+  "sequence": 8,
+  "units": 32,
+  "seed": 42,
+  "drag": {
+    "rho550_kg_m3": 2e-13,
+    "scale_height_km": 60,
+    "cd_area_mass_m2_kg": 0.02,
+    "omega_rad_s": 7.292115e-05
+  },
+  "cutoffs": [
+    "2026-04-19 15:26:33+00:00",
+    "2026-05-17 06:46:34+00:00"
+  ],
+  "commit": "91f33fecbf90355578c1d870e241566c984e123a"
+}
