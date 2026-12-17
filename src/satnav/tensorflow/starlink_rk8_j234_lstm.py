@@ -31,9 +31,16 @@ def propagate_drag(x, dt, cd_area_mass=0.02):
         raise RuntimeError('Drag propagation failed: '+sol.message)
     return sol.y[:,-1],sol.nfev
 
-def prepare(root,norad=44714,sequence=8,horizons=(240/3600,1,6,12,24), mixed=False, drag=False):
+def prepare(root,norad=44714,sequence=8,horizons=(240/3600,1,6,12,24), mixed=False, drag=False, constellation='starlink'):
     root=Path(root)
-    if mixed:
+    if constellation == 'orbcomm':
+        d=pd.read_csv(root/f'data/orbcomm/processed/{norad}/tle_catalog.csv',dtype={'gp_id':str})
+        d=d.drop_duplicates('gp_id').sort_values(['epoch_utc','creation_utc'])
+        catalog=root/f'data/orbcomm/processed_mix/{norad}'
+        catalog.mkdir(parents=True,exist_ok=True)
+        d.to_csv(catalog/'tle_catalog.csv',index=False)
+        mixed=True
+    elif mixed:
         import json
         raw=json.loads((root/'data/starlink/starlink_mix.json').read_text())
         d=pd.DataFrame([x for x in raw if int(x['NORAD_CAT_ID'])==norad])
