@@ -1,0 +1,127 @@
+name: Starlink six-month gravity drag and LSTM
+on:
+  workflow_dispatch:
+    inputs:
+      norad:
+        description: Satellite NORAD ID
+        default: 'all'
+        required: true
+        type: choice
+        options: ['all', '44714', '45532', '45695', '45755', '46563']
+      epochs:
+        description: Maximum training epochs
+        default: '100'
+        type: string
+  push:
+    paths:
+      - '.github/workflows/starlink-mix-drag-lstm.yml'
+      - 'data/starlink/starlink_mix.json'
+permissions:
+  contents: read
+jobs:
+  experiment:
+    strategy:
+      fail-fast: false
+      matrix:
+        norad: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.norad != 'all' && format('["{0}"]', inputs.norad) || '["44714","45532","45695","45755","46563"]') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      NORAD: ${{ matrix.norad }}
+      EPOCHS: ${{ inputs.epochs || '100' }}
+      PYTHONPATH: src
+      TF_NUM_INTRAOP_THREADS: '2'
+      TF_NUM_INTEROP_THREADS: '2'
+      OMP_NUM_THREADS: '2'
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: python -m pip install tensorflow-cpu==2.16.1 keras==3.3.3 numpy==1.26.4 pandas==2.2.3 scipy==1.13.1 sgp4==2.23
+      - name: Verify TensorFlow training compatibility
+        run: |
+          python -m pip check
+          python - <<'PY'
+          import numpy as np
+          import tensorflow as tf
+          import keras
+          print('Versions:', tf.__version__, keras.__version__, np.__version__)
+          x=np.zeros((16,8,20),dtype=np.float32)
+          y=np.zeros((16,6),dtype=np.float32)
+          model=tf.keras.Sequential([tf.keras.Input(shape=(8,20)),tf.keras.layers.LSTM(32,return_sequences=True),tf.keras.layers.Dropout(.1),tf.keras.layers.LSTM(16),tf.keras.layers.Dense(32,activation='tanh'),tf.keras.layers.Dense(6)])
+          model.compile(optimizer=tf.keras.optimizers.Adam(1e-3,clipnorm=1.),loss='mse')
+          model.fit(x,y,validation_data=(x,y),epochs=2,batch_size=8,verbose=0,callbacks=[tf.keras.callbacks.EarlyStopping(patience=1,restore_best_weights=True)])
+          from satnav.tensorflow.starlink_rk8_j234_lstm import propagate_drag
+          from satnav.tensorflow.iss_rk8_j234_lstm import propagate
+          initial=np.array([6928.,0.,0.,0.,7.58,0.])
+          a,_=propagate_drag(initial,240,cd_area_mass=0.)
+          b,_=propagate(initial,240,degrees=(2,3,4))
+          np.testing.assert_allclose(a,b,rtol=1e-11,atol=1e-9)
+          d,_=propagate_drag(initial,240)
+          assert np.isfinite(d).all() and np.linalg.norm(d-b)>0
+          print('LSTM and drag smoke tests passed')
+          PY
+      - name: Run experiments
+        run: |
+          python - <<'PY'
+          import os, json
+          from pathlib import Path
+          import pandas as pd
+          from satnav.tensorflow.starlink_rk8_j234_lstm import prepare, run
+          norad=int(os.environ['NORAD'])
+          epochs=int(os.environ['EPOCHS'])
+          if not 1 <= epochs <= 500:
+              raise ValueError('epochs must be 1 to 500')
+          horizons=(240/3600,1,6,12,24)
+          out=Path(f'results/starlink_mix_drag/{norad}')
+          out.mkdir(parents=True, exist_ok=True)
+          print(f'Output directory ready: {out.resolve()}')
+          rows, skipped, cuts=prepare(Path('.'),norad,8,horizons,mixed=True,drag=True)
+          pd.DataFrame(skipped).to_csv(out/'propagation_failures.csv',index=False)
+          (out/'config.json').write_text(json.dumps(dict(dataset='starlink_mix.json',norad=norad,epochs=epochs,horizons=horizons,sequence=8,units=32,seed=42,drag=dict(rho550_kg_m3=2e-13,scale_height_km=60,cd_area_mass_m2_kg=0.02,omega_rad_s=7.292115e-5),cutoffs=cuts,commit=os.environ['GITHUB_SHA']),indent=2))
+          if not rows:
+              raise RuntimeError('No eligible forecasts')
+          counts=pd.DataFrame(rows).groupby(['horizon','split']).size().unstack(fill_value=0)
+          counts.to_csv(out/'sample_counts.csv')
+          print(counts)
+          df=run(rows,out,units=32,epochs=epochs,seed=42)
+          if df.empty:
+              raise RuntimeError('No horizon has sufficient samples')
+          v=df.pivot(index='horizon',columns='method',values='velocity_rmse_mps').reindex(horizons)
+          v.to_csv(out/'velocity_comparison.csv')
+          print('Velocity RMSE (m/s)')
+          print(v.to_string())
+          p=df.pivot(index='horizon',columns='method',values='position_rmse_m').reindex(horizons)
+          for base in ('SGP4','RK8-J234','RK8-J234-Drag'):
+              for suffix in ('-LSTM','-LSTM-gated'):
+                  p[base+suffix+' improvement (%)']=100*(1-p[base+suffix]/p[base])
+          p['RK8-J234-LSTM vs SGP4 improvement (%)']=100*(1-p['RK8-J234-LSTM']/p['SGP4'])
+          for prev,nxt in [('RK4','RK8'),('RK8','RK8-J2'),('RK8-J2','RK8-J23'),('RK8-J23','RK8-J234'),('RK8-J234','RK8-J234-Drag')]:
+              p[nxt+' vs '+prev+' improvement (%)']=100*(1-p[nxt]/p[prev])
+          p['RK8-J234-Drag-LSTM vs SGP4 improvement (%)']=100*(1-p['RK8-J234-Drag-LSTM']/p['SGP4'])
+          p['RK8-J234-Drag-LSTM vs no-drag LSTM improvement (%)']=100*(1-p['RK8-J234-Drag-LSTM']/p['RK8-J234-LSTM'])
+          p.index.name='horizon_hours'
+          p.insert(0,'horizon_seconds',p.index*3600)
+          p.to_csv(out/'comparison.csv')
+          print(p.to_string())
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:
+              f.write(f'## Starlink {norad}: position RMSE (m) and improvements (%)\n\n')
+              f.write('Later TLE reference agreement, not independent truth. NaN means unavailable.\n\n')
+              f.write('```text\n'+p.to_string()+'\n```\n')
+          if len(df)!=13*len(horizons):
+              raise RuntimeError('Expected 13 methods at every horizon')
+          if df.horizon.nunique()!=len(horizons):
+              raise RuntimeError('Not all requested horizons completed; see insufficient_samples.csv')
+          PY
+      - name: Upload experiment results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: starlink-mix-${{ env.NORAD }}-drag-lstm-results
+          path: |
+            results/starlink_mix_drag/${{ env.NORAD }}/
+            data/starlink/processed_mix/${{ env.NORAD }}/
+          if-no-files-found: warn
