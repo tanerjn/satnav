@@ -13,20 +13,51 @@ def state(s,t):
     if err: raise ValueError(f'SGP4 error {err}')
     return np.r_[r,v]
 
-def prepare(root,norad=44714,sequence=8,horizons=(240/3600,1,6,12,24)):
+def prepare(root,norad=44714,sequence=8,horizons=(240/3600,1,6,12,24), mixed=False):
     root=Path(root)
-    d=pd.read_csv(root/f'data/starlink/processed/{norad}/tle_catalog.csv',dtype={'gp_id':str})
+    if mixed:
+        import json
+        raw=json.loads((root/'data/starlink/starlink_mix.json').read_text())
+        d=pd.DataFrame([x for x in raw if int(x['NORAD_CAT_ID'])==norad])
+        d=d.rename(columns={'EPOCH':'epoch_utc','CREATION_DATE':'creation_utc','GP_ID':'gp_id','TLE_LINE1':'tle_line1','TLE_LINE2':'tle_line2'})
+        d['gp_id']=d.gp_id.astype(str)
+        d=d.drop_duplicates('gp_id').sort_values(['epoch_utc','creation_utc'])
+        catalog=root/f'data/starlink/processed_mix/{norad}'
+        catalog.mkdir(parents=True,exist_ok=True)
+        d.to_csv(catalog/'tle_catalog.csv',index=False)
+    else:
+        d=pd.read_csv(root/f'data/starlink/processed/{norad}/tle_catalog.csv',dtype={'gp_id':str})
     for k in ('epoch','creation'):
         d[k]=pd.to_datetime(d[k+'_utc'],utc=True,format='mixed')
     d['sat']=[Satrec.twoline2rv(a,b) for a,b in zip(d.tle_line1,d.tle_line2)]
     lookup={(r.gp_id,r.epoch):r for r in d.itertuples()}
-    c=pd.read_csv(root/f'results/starlink/{norad}/phase1_corrected/sgp4_per_forecast.csv',dtype={'source_gp_id':str,'reference_gp_id':str})
+    if mixed:
+        records=[]
+        for origin in sorted(set(d[['epoch','creation']].max(axis=1))):
+            available=d[(d.creation<=origin)&(d.epoch<=origin)]
+            if available.empty: continue
+            source=available.sort_values(['epoch','creation']).iloc[-1]
+            for h in horizons:
+                target=origin+pd.Timedelta(seconds=round(h*3600))
+                candidates=d[(d.creation>=target)&(d.creation>origin)].copy()
+                candidates['offset']=(candidates.epoch-target).abs()
+                candidates=candidates[candidates.offset<=pd.Timedelta(hours=3)]
+                if candidates.empty: continue
+                ref=candidates.sort_values(['offset','creation']).iloc[0]
+                records.append(dict(origin_utc=origin,target_utc=target,horizon_hours=h,
+                    source_gp_id=source.gp_id,source_epoch_utc=source.epoch,
+                    reference_gp_id=ref.gp_id,reference_epoch_utc=ref.epoch))
+        c=pd.DataFrame(records)
+        if c.empty: raise RuntimeError('No eligible mixed-data forecast cases')
+        c.to_csv(catalog/'forecast_cases.csv',index=False)
+    else:
+        c=pd.read_csv(root/f'results/starlink/{norad}/phase1_corrected/sgp4_per_forecast.csv',dtype={'source_gp_id':str,'reference_gp_id':str})
     for k in ('origin','target','source_epoch','reference_epoch'):
         c[k]=pd.to_datetime(c[k+'_utc'],utc=True,format='mixed')
     # Generate exact four-minute targets from the existing forecast origins.
     # Use the same three-hour reference epoch tolerance as Phase 1.
     short=240/3600
-    if any(np.isclose(h,short) for h in horizons):
+    if not mixed and any(np.isclose(h,short) for h in horizons):
         extra=[]
         for origin,g in c.groupby('origin'):
             target=origin+pd.Timedelta(seconds=240)
@@ -46,6 +77,7 @@ def prepare(root,norad=44714,sequence=8,horizons=(240/3600,1,6,12,24)):
     origins=sorted(c.origin.unique())
     cut1,cut2=origins[int(.6*len(origins))],origins[int(.8*len(origins))]
     configs={'RK4':('RK4',()),'RK8':('DOP853',()),'RK8-J2':('DOP853',(2,)),'RK8-J234':('DOP853',(2,3,4))}
+    if mixed: configs['RK8-J23']=('DOP853',(2,3))
     rows=[]; skipped=[]
     for r in c[c.horizon_hours.isin(horizons)].sort_values('origin').itertuples():
         s=lookup[(r.source_gp_id,r.source_epoch)]
